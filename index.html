@@ -2,721 +2,1310 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>Spin Pong — Table-Tennis Pong</title>
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0b1020">
+<title>Spin Pong</title>
 <style>
-  /* ============================================================
-     STYLES
-     ============================================================ */
   :root{
-    --bg:#0b2436;          /* deep table blue */
-    --table:#0e3a52;       /* board surface */
-    --line:#e8f4ff;        /* chalk lines */
-    --p1:#ffb347;          /* player 1 amber */
-    --p2:#6fe3c1;          /* player 2 mint */
-    --goal1:rgba(255,179,71,.28);
-    --goal2:rgba(111,227,193,.28);
-    --ui:#0a1c29;
-    --accent:#ff5d73;
+    --p1:#3ee7ff;
+    --p2:#ff9d3e;
+    --bg:#0b1020;
   }
-  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
   html,body{
-    width:100%;height:100%;overflow:hidden;background:var(--bg);
-    font-family:-apple-system,"SF Pro Rounded","Segoe UI",Roboto,sans-serif;
-    touch-action:none;               /* stop iOS scroll/zoom */
+    width:100%;height:100%;
+    overflow:hidden;
+    position:fixed;                 /* lock viewport on iOS */
+    background:var(--bg);
     overscroll-behavior:none;
-    user-select:none;-webkit-user-select:none;
+    -webkit-user-select:none;user-select:none;
+    -webkit-touch-callout:none;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  #game{
+    position:fixed;
+    top:0;left:0;
+    width:100%;height:100%;
+    display:block;
+    touch-action:none;              /* no scroll/pinch inside canvas */
+  }
+
+  /* ---------- Settings popup ---------- */
+  #settings{
     position:fixed;inset:0;
+    display:flex;align-items:center;justify-content:center;
+    background:rgba(4,8,18,.72);
+    backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+    opacity:0;pointer-events:none;
+    transition:opacity .18s ease;
+    z-index:20;
   }
-  #game{display:block;width:100%;height:100%;touch-action:none}
-
-  /* floating UI buttons on the middle line */
-  .midbtn{
-    position:absolute;left:50%;transform:translateX(-50%);
-    background:var(--ui);color:var(--line);
-    border:1.5px solid rgba(232,244,255,.35);border-radius:999px;
-    font-size:18px;line-height:1;cursor:pointer;z-index:5;
-    padding:10px 14px;display:flex;align-items:center;gap:6px;
-    box-shadow:0 2px 10px rgba(0,0,0,.4);
+  #settings.open{opacity:1;pointer-events:auto;}
+  #settings .panel{
+    width:min(92vw,480px);
+    max-height:86vh;overflow-y:auto;
+    background:linear-gradient(180deg,#151d38,#0d1326);
+    border:1px solid rgba(120,160,255,.22);
+    border-radius:18px;
+    padding:18px 18px 16px;
+    box-shadow:0 20px 60px rgba(0,0,0,.55);
+    color:#e8f0ff;
   }
-  .midbtn:active{transform:translateX(-50%) scale(.94)}
-  #pauseBtn{top:calc(env(safe-area-inset-top,0px) + 10px)}
-  #cfgBtn{bottom:calc(env(safe-area-inset-bottom,0px) + 10px)}
-
-  /* score counters flank the pause button */
-  .score{
-    position:absolute;top:calc(env(safe-area-inset-top,0px) + 12px);
-    font-size:30px;font-weight:800;z-index:4;font-variant-numeric:tabular-nums;
-    text-shadow:0 2px 6px rgba(0,0,0,.5);
+  #settings h2{
+    font-size:19px;font-weight:700;letter-spacing:.5px;
+    display:flex;align-items:center;gap:8px;
+    margin-bottom:12px;
   }
-  #score1{right:calc(50% + 46px);color:var(--p1)}
-  #score2{left:calc(50% + 46px);color:var(--p2)}
-
-  /* overlay messages (ready / winner / paused) */
-  #overlay{
-    position:absolute;inset:0;z-index:6;display:flex;flex-direction:column;
-    align-items:center;justify-content:center;pointer-events:none;
-    color:var(--line);text-align:center;gap:8px;
+  .row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 0;}
+  .row label{font-size:13px;color:#b8c6e8;flex:1 1 auto;}
+  .row .val{font-size:13px;font-weight:700;color:#7ff0ff;width:64px;text-align:right;font-variant-numeric:tabular-nums;}
+  .row input[type=range]{
+    -webkit-appearance:none;appearance:none;
+    flex:0 0 46%;
+    height:4px;border-radius:2px;
+    background:linear-gradient(90deg,#3ee7ff,#2f6bff);
+    outline:none;
   }
-  #overlay .big{font-size:clamp(22px,5vw,42px);font-weight:800;letter-spacing:.02em}
-  #overlay .small{font-size:clamp(13px,2.6vw,18px);opacity:.85}
-  #overlay.hidden{display:none}
-
-  .readyTag{
-    position:absolute;z-index:6;color:var(--line);font-weight:700;
-    font-size:clamp(13px,2.4vw,17px);pointer-events:none;text-align:center;
-    padding:8px 14px;border-radius:12px;background:rgba(10,28,41,.75);
-    border:1.5px dashed rgba(232,244,255,.4);
+  .row input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;appearance:none;
+    width:20px;height:20px;border-radius:50%;
+    background:#fff;border:3px solid #2f6bff;
+    box-shadow:0 2px 6px rgba(0,0,0,.4);
   }
-  #ready1{left:6%;top:50%;transform:translateY(-50%)}
-  #ready2{right:6%;top:50%;transform:translateY(-50%)}
-  .readyTag.ok{border-style:solid;background:rgba(20,80,60,.8)}
-  .readyTag.hidden{display:none}
-
-  /* -------- settings popup -------- */
-  #cfgPanel{
-    position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;
-    background:rgba(4,12,18,.72);backdrop-filter:blur(4px);
+  .row input[type=range]::-moz-range-thumb{
+    width:18px;height:18px;border-radius:50%;
+    background:#fff;border:3px solid #2f6bff;
   }
-  #cfgPanel.hidden{display:none}
-  #cfgCard{
-    background:var(--ui);color:var(--line);width:min(520px,92vw);max-height:86vh;
-    border-radius:18px;border:1px solid rgba(232,244,255,.2);
-    display:flex;flex-direction:column;overflow:hidden;
+  .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;justify-content:center;}
+  .btn{
+    font-size:13px;font-weight:700;
+    color:#fff;background:#263055;border:1px solid rgba(120,160,255,.35);
+    padding:10px 14px;border-radius:10px;cursor:pointer;
+    flex:1 1 auto;min-width:96px;
   }
-  #cfgCard header{
-    display:flex;align-items:center;justify-content:space-between;
-    padding:14px 18px;border-bottom:1px solid rgba(232,244,255,.15);
-  }
-  #cfgCard header h2{font-size:18px}
-  #closeCfg{background:var(--accent);border:none;color:#fff;border-radius:999px;
-    padding:8px 16px;font-size:15px;font-weight:700;cursor:pointer}
-  #cfgBody{overflow-y:auto;padding:12px 18px;touch-action:pan-y}
-  .param{margin-bottom:12px}
-  .param label{display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px;opacity:.9}
-  .param output{font-variant-numeric:tabular-nums;color:var(--p2)}
-  .param input[type=range]{width:100%;accent-color:var(--accent)}
-  #cfgCard footer{
-    display:flex;gap:10px;padding:12px 18px;border-top:1px solid rgba(232,244,255,.15);
-  }
-  #cfgCard footer button{
-    flex:1;padding:10px;border-radius:10px;border:1px solid rgba(232,244,255,.3);
-    background:transparent;color:var(--line);font-size:14px;font-weight:600;cursor:pointer;
-  }
-  #cfgCard footer button:active{background:rgba(232,244,255,.1)}
-  #envFile{display:none}
+  .btn:active{transform:scale(.96);}
+  .btn.primary{background:linear-gradient(90deg,#17c7ff,#2f6bff);border-color:transparent;}
+  .btn.toggle{background:transparent;}
+  .sep{height:1px;background:rgba(120,160,255,.15);margin:10px 0;}
+  #settings .hint{font-size:11px;color:#7c8bb0;text-align:center;margin-top:10px;line-height:1.5;}
 </style>
 </head>
 <body>
 <canvas id="game"></canvas>
 
-<button id="pauseBtn" class="midbtn" aria-label="Pause">⏸</button>
-<button id="cfgBtn"   class="midbtn" aria-label="Settings">⚙</button>
-<div id="score1" class="score">0</div>
-<div id="score2" class="score">0</div>
-
-<div id="overlay">
-  <div class="big" id="ovTitle">SPIN PONG</div>
-  <div class="small" id="ovMsg">Tap your side to get ready.<br>One player ready → AI takes the other side.</div>
-</div>
-<div id="ready1" class="readyTag">P1 — tap here</div>
-<div id="ready2" class="readyTag">P2 — tap here</div>
-
-<!-- ================= settings popup ================= -->
-<div id="cfgPanel" class="hidden">
-  <div id="cfgCard">
-    <header><h2>⚙ Physics &amp; AI settings</h2><button id="closeCfg">Resume ▶</button></header>
-    <div id="cfgBody"></div>
-    <footer>
-      <button id="dlEnv">⬇ Download pong.env</button>
-      <button id="ulEnv">⬆ Upload pong.env</button>
-      <input type="file" id="envFile" accept=".env,text/plain">
-    </footer>
+<div id="settings" role="dialog" aria-label="Game settings">
+  <div class="panel">
+    <h2>&#9881; Physics &amp; Game Settings</h2>
+    <div id="paramRows"></div>
+    <div class="sep"></div>
+    <div class="row" style="padding:4px 0;">
+      <label>Sound</label>
+      <button id="soundToggle" class="btn toggle" style="flex:0 0 96px;">ON</button>
+    </div>
+    <div class="btns">
+      <button id="btnDownload" class="btn">Download .env</button>
+      <button id="btnUpload"  class="btn">Upload .env</button>
+      <button id="btnDefaults" class="btn">Reset</button>
+      <button id="btnClose"    class="btn primary">Close &#10005;</button>
+    </div>
+    <input id="fileInput" type="file" accept=".env,.txt" style="display:none;">
+    <div class="hint">Sliders apply live while paused. The .env file stores KEY=value lines.</div>
   </div>
 </div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.20.0/matter.min.js"></script>
 <script>
-"use strict";
+(function () {
+'use strict';
 /* ============================================================
-   SPIN PONG — an evolved Pong with table-tennis spin physics.
-   Sections: CONFIG · PHYSICS · INPUT/STROKES · AI · RENDERING · UI/GAME FLOW
+   SPIN PONG — a table-tennis inspired Pong with spin physics.
+   Sections: Config & State | Audio | Settings UI | Layout |
+             Physics engine | Game state machine | Input &
+             strokes | Stroke physics (hit model) | AI | Step |
+             Rendering | Boot
    ============================================================ */
 
-/* ------------------------------------------------------------
-   SECTION 1 — CONFIG (all tunable via the ⚙ popup, exportable
-   to pong.env)
-   ------------------------------------------------------------ */
-const PARAMS = {
-  AIR_DRAG:        {v:0.06,  min:0,    max:0.4,   step:0.005, label:"Air drag"},
-  MAGNUS:          {v:0.045, min:0,    max:0.2,   step:0.002, label:"Magnus / spin coefficient"},
-  SPIN_DECAY:      {v:0.35,  min:0,    max:2,     step:0.02,  label:"Spin decay (per s)"},
-  RESTITUTION:     {v:0.96,  min:0.3,  max:1.1,   step:0.01,  label:"Ball restitution (walls)"},
-  BASE_SPEED:      {v:420,   min:120,  max:900,   step:10,    label:"Base ball speed (px/s)"},
-  MAX_SPEED:       {v:1300,  min:300,  max:2600,  step:20,    label:"Max ball speed (px/s)"},
-  STROKE_FORCE:    {v:0.55,  min:0.05, max:1.5,   step:0.01,  label:"Stroke force multiplier"},
-  TOPSPIN_GAIN:    {v:0.30,  min:0,    max:1,     step:0.01,  label:"Topspin speed gain"},
-  BACKSPIN_LOSS:   {v:0.35,  min:0,    max:1,     step:0.01,  label:"Backspin speed loss"},
-  BALL_RADIUS:     {v:16,    min:8,    max:40,    step:1,     label:"Ball radius (px)"},
-  STROKE_LIFE:     {v:0.5,   min:0.15, max:2,     step:0.05,  label:"Stroke lifetime (s)"},
-  AI_REACTION:     {v:0.55,  min:0.05, max:1,     step:0.05,  label:"AI reaction speed"},
-};
-const P = k => PARAMS[k].v;   // shorthand getter
+/* ============================================================
+   1. CONFIG, PARAMS SCHEMA & PERSISTENCE
+   ============================================================ */
+const PARAMS = [
+  { id:'airDrag',        label:'Air drag',                 min:0,  max:3,  step:0.01, def:1.0,  unit:'x' },
+  { id:'magnus',         label:'Magnus / spin force',      min:0,  max:3,  step:0.01, def:1.0,  unit:'x' },
+  { id:'spinDecay',      label:'Spin decay',               min:0,  max:1.5,step:0.01, def:0.8,  unit:'/s' },
+  { id:'restitution',    label:'Bounciness (walls)',       min:0,  max:1,  step:0.01, def:0.9,  unit:''  },
+  { id:'wallSpin',       label:'Wall grip (spin transfer)',min:0,  max:1,  step:0.01, def:0.35, unit:'x' },
+  { id:'baseBallSpeed',  label:'Base ball speed',          min:180,max:900, step:5,   def:420,  unit:'px/s' },
+  { id:'maxBallSpeed',   label:'Max ball speed',           min:600,max:2400,step:10,  def:1400, unit:'px/s' },
+  { id:'strokeForce',    label:'Stroke force multiplier',  min:0.2,max:3,  step:0.01, def:1.0,  unit:'x' },
+  { id:'topspinGain',    label:'Topspin speed gain',       min:0,  max:0.8,step:0.01, def:0.25, unit:'x' },
+  { id:'backspinLoss',   label:'Backspin speed loss',      min:0,  max:0.8,step:0.01, def:0.2,  unit:'x' },
+  { id:'ballRadius',     label:'Ball radius',              min:8,  max:30, step:1,   def:14,   unit:'px' },
+  { id:'strokeLifetime', label:'Stroke lifetime',          min:0.2,max:2,  step:0.05, def:0.8,  unit:'s'  },
+  { id:'aiReaction',     label:'AI reaction speed',        min:0.05,max:1, step:0.01, def:0.5,  unit:'x' }
+];
+const LS_KEY = 'spinpong.cfg.v1';
 
-/* ------------------------------------------------------------
-   SECTION 2 — PHYSICS SETUP (Matter.js engine, ball, walls)
-   The board is horizontal-play: P1 owns the LEFT half, P2 the
-   RIGHT half. Lateral (left/right) edges are the goal strips.
-   ------------------------------------------------------------ */
-const {Engine, Bodies, Body, Composite} = Matter;
-
-const canvas = document.getElementById("game");
-const ctx = canvas.getContext("2d");
-let W = 0, H = 0, DPR = 1;
-
-const engine = Engine.create();
-engine.gravity.x = 0; engine.gravity.y = 0;   // top-down table: no gravity
-
-let ball = null;          // Matter body
-let ballSpin = 0;         // signed spin, rad/s (+ = clockwise on screen)
-let equatorAngle = 0;     // integrated rotation for the equator line
-let wallTop = null, wallBottom = null;
-
-const GOAL_W = () => Math.max(14, W * 0.02);   // width of goal strips
-
-function buildWorld(){
-  Composite.clear(engine.world, false);
-  const t = 200; // wall thickness (off-screen)
-  wallTop    = Bodies.rectangle(W/2, -t/2,      W*2, t, {isStatic:true, restitution:1});
-  wallBottom = Bodies.rectangle(W/2, H + t/2,   W*2, t, {isStatic:true, restitution:1});
-  Composite.add(engine.world, [wallTop, wallBottom]);
-  spawnBall(Math.random() < 0.5 ? 1 : -1);
+function defaultCfg() {
+  const c = {};
+  PARAMS.forEach(p => c[p.id] = p.def);
+  c.sound = true;
+  return c;
 }
-
-function spawnBall(dir){ // dir: +1 toward P2 (right), -1 toward P1 (left)
-  if (ball) Composite.remove(engine.world, ball);
-  ball = Bodies.circle(W/2, H/2, P("BALL_RADIUS"), {
-    restitution: P("RESTITUTION"),
-    frictionAir: 0,           // we apply custom drag
-    friction: 0, inertia: Infinity,
+function loadCfg() {
+  const c = defaultCfg();
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    if (raw) Object.assign(c, JSON.parse(raw));
+  } catch (e) { /* ignore corrupted storage */ }
+  return c;
+}
+function saveCfg() {
+  try { localStorage.setItem(LS_KEY, JSON.stringify(cfg)); } catch (e) {}
+}
+function applyCfg(patch) {
+  PARAMS.forEach(p => { if (patch[p.id] !== undefined) cfg[p.id] = Number(patch[p.id]); });
+  if (patch.sound !== undefined) cfg.sound = !!patch.sound;
+  clampCfg();
+  saveCfg();
+}
+function clampCfg() {
+  PARAMS.forEach(p => {
+    cfg[p.id] = Math.min(p.max, Math.max(p.min, Number(cfg[p.id]) || p.def));
   });
-  Composite.add(engine.world, ball);
-  const ang = (Math.random()*0.6 - 0.3);               // slight random angle
-  const s = P("BASE_SPEED");
-  Body.setVelocity(ball, {x: Math.cos(ang)*s*dir/60, y: Math.sin(ang)*s/60});
-  ballSpin = 0; equatorAngle = Math.random()*Math.PI;
+  applyPhysicsToBodies();
+}
+let cfg = loadCfg();
+
+/* env file export / import (KEY=value lines) */
+function envText() {
+  let s = '# Spin Pong environment file\n';
+  s += '# Generated ' + new Date().toISOString() + '\n';
+  PARAMS.forEach(p => { s += envKey(p.id) + '=' + cfg[p.id] + '\n'; });
+  s += 'SOUND=' + (cfg.sound ? 1 : 0) + '\n';
+  return s;
+}
+function envKey(id) { return id.replace(/([A-Z])/g, '_$1').toUpperCase(); }
+function parseEnv(text) {
+  const patch = {};
+  text.split(/\r?\n/).forEach(line => {
+    line = line.trim();
+    if (!line || line[0] === '#') return;
+    const eq = line.indexOf('=');
+    if (eq < 0) return;
+    const key = line.slice(0, eq).trim().toLowerCase().replace(/_/g, '');
+    const val = line.slice(eq + 1).trim();
+    const p = PARAMS.find(x => x.id.toLowerCase().replace(/_/g, '') === key);
+    if (p) patch[p.id] = parseFloat(val);
+    if (key === 'sound') patch.sound = val !== '0' && val !== 'false';
+  });
+  return patch;
 }
 
-/* Custom forces run each fixed step:
-   – quadratic-ish air drag,
-   – Magnus force perpendicular to velocity, proportional to spin,
-   – spin decay,
-   – speed clamping. Matter velocities are px/step (60 steps/s). */
-function applyBallForces(dt){
-  const v = ball.velocity;                 // px per step
-  let vx = v.x * 60, vy = v.y * 60;        // px/s
-  const speed = Math.hypot(vx, vy);
-  if (speed > 1e-3){
-    // air drag (linear coefficient applied per second)
-    const drag = Math.max(0, 1 - P("AIR_DRAG") * dt);
-    vx *= drag; vy *= drag;
-    // Magnus: F ⟂ v, sign from spin. a = k * spin * |v| direction ⟂
-    const k = P("MAGNUS");
-    const ax = -vy / speed * ballSpin * k * speed;
-    const ay =  vx / speed * ballSpin * k * speed;
-    vx += ax * dt; vy += ay * dt;
-    // clamp speed
-    const ns = Math.hypot(vx, vy), max = P("MAX_SPEED");
-    if (ns > max){ vx *= max/ns; vy *= max/ns; }
+/* ============================================================
+   2. AUDIO (tiny WebAudio synth, no assets)
+   ============================================================ */
+const sfx = (() => {
+  let ac = null;
+  let muted = !cfg.sound;
+  function unlock() {
+    if (!ac) {
+      try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { ac = null; }
+    }
+    if (ac && ac.state === 'suspended') ac.resume();
   }
-  Body.setVelocity(ball, {x: vx/60, y: vy/60});
-  // spin decay + integrate visual rotation
-  ballSpin *= Math.max(0, 1 - P("SPIN_DECAY") * dt);
-  equatorAngle += ballSpin * dt;
+  function blip(freq, dur, type, vol, slide) {
+    if (muted || !ac) return;
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, ac.currentTime);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, slide), ac.currentTime + dur);
+    g.gain.setValueAtTime(vol, ac.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + dur);
+    o.connect(g); g.connect(ac.destination);
+    o.start(ac.currentTime); o.stop(ac.currentTime + dur + 0.02);
+  }
+  return {
+    unlock,
+    setMuted(m) { muted = m; },
+    tick()    { blip(180, 0.05, 'triangle', 0.045); },
+    hit(v)    { blip(130 + Math.min(220, v * 0.06), 0.09, 'square', 0.06, 90); },
+    goal()    { blip(520, 0.16, 'sine', 0.09); setTimeout(() => blip(680, 0.22, 'sine', 0.09), 130); },
+    ready()   { blip(300, 0.08, 'sine', 0.07); setTimeout(() => blip(440, 0.1, 'sine', 0.07), 100); },
+    ui()      { blip(460, 0.06, 'sine', 0.06); }
+  };
+})();
+
+/* ============================================================
+   3. SETTINGS POPUP (DOM)
+   ============================================================ */
+const settingsEl = document.getElementById('settings');
+const rowsEl = document.getElementById('paramRows');
+const fileInput = document.getElementById('fileInput');
+const sliderEls = {};
+const valEls = {};
+
+function buildSettingsUI() {
+  rowsEl.innerHTML = '';
+  PARAMS.forEach(p => {
+    const row = document.createElement('div');
+    row.className = 'row';
+    const label = document.createElement('label');
+    label.textContent = p.label;
+    const input = document.createElement('input');
+    input.type = 'range';
+    input.min = p.min; input.max = p.max; input.step = p.step;
+    input.value = cfg[p.id];
+    const val = document.createElement('span');
+    val.className = 'val';
+    const fmt = () => val.textContent = (p.step < 1 ? Number(input.value).toFixed(2) : input.value) + ' ' + p.unit;
+    fmt();
+    input.addEventListener('input', () => {
+      cfg[p.id] = parseFloat(input.value);
+      fmt();
+      clampCfg();
+      saveCfg();
+      if (p.id === 'ballRadius') rebuildBall();
+    });
+    row.appendChild(label); row.appendChild(input); row.appendChild(val);
+    rowsEl.appendChild(row);
+    sliderEls[p.id] = input;
+    valEls[p.id] = val;
+  });
+  syncSliderValues();
+  document.getElementById('soundToggle').textContent = cfg.sound ? 'ON' : 'OFF';
 }
 
-/* ------------------------------------------------------------
-   SECTION 3 — INPUT & STROKES (the "paddle")
-   A stroke is a recorded polyline; while alive it acts as a
-   physical surface intersecting the ball.
-   ------------------------------------------------------------ */
-const strokes = [];    // {pts:[{x,y,t}], player, born, done, hitDone}
-const activePointers = new Map();  // pointerId -> stroke
+function syncSliderValues() {
+  PARAMS.forEach(p => {
+    const input = sliderEls[p.id]; if (!input) return;
+    input.value = cfg[p.id];
+    valEls[p.id].textContent = (p.step < 1 ? Number(cfg[p.id]).toFixed(2) : cfg[p.id]) + ' ' + p.unit;
+  });
+}
 
-function playerOfX(x){ return x < W/2 ? 1 : 2; }
+document.getElementById('btnClose').addEventListener('click', () => { sfx.ui(); closeSettings(); });
+document.getElementById('btnDownload').addEventListener('click', downloadEnv);
+document.getElementById('btnUpload').addEventListener('click', () => fileInput.click());
+document.getElementById('btnDefaults').addEventListener('click', () => {
+  sfx.ui();
+  applyCfg(defaultCfg());
+  buildSettingsUI();
+  rebuildBall();
+});
+document.getElementById('soundToggle').addEventListener('click', (e) => {
+  cfg.sound = !cfg.sound; sfx.setMuted(!cfg.sound); saveCfg();
+  e.target.textContent = cfg.sound ? 'ON' : 'OFF';
+  if (cfg.sound) sfx.ui();
+});
+fileInput.addEventListener('change', () => {
+  const f = fileInput.files && fileInput.files[0];
+  if (!f) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      applyCfg(parseEnv(String(reader.result)));
+      buildSettingsUI();
+      rebuildBall();
+      sfx.ready();
+    } catch (err) { alert('Could not parse file: ' + err.message); }
+  };
+  reader.readAsText(f);
+  fileInput.value = '';
+});
 
-function pointerDown(x, y, id){
-  if (state === "ready"){ readyTap(x); return; }
-  if (state !== "play") return;
-  const player = playerOfX(x);
-  if (player === 2 && singlePlayer) return;      // AI side is off-limits
-  const s = {pts:[{x, y, t: nowS()}], player, born: nowS(), done:false};
+function downloadEnv() {
+  const blob = new Blob([envText()], { type: 'text/plain' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'pong.env';
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 400);
+  sfx.ui();
+}
+
+function openSettings() {
+  if (!paused) { prevState = state; paused = true; }
+  buildSettingsUI();
+  settingsEl.classList.add('open');
+}
+function closeSettings() {
+  settingsEl.classList.remove('open');
+  if (paused) { paused = false; state = prevState; }
+  sfx.ui();
+}
+function syncSoundMute() { sfx.setMuted(!cfg.sound); }
+syncSoundMute();
+
+/* ============================================================
+   4. LAYOUT, CANVAS & SAFE AREAS
+   ============================================================ */
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+let W = 0, H = 0, dpr = 1;
+let safe = { top: 12, bottom: 12 };
+
+function getSafeInsets() {
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;pointer-events:none;visibility:hidden;';
+  probe.style.top = 'env(safe-area-inset-top)';
+  probe.style.bottom = 'env(safe-area-inset-bottom)';
+  probe.style.left = 'env(safe-area-inset-left)';
+  probe.style.right = 'env(safe-area-inset-right)';
+  document.body.appendChild(probe);
+  const cs = getComputedStyle(probe);
+  const parse = v => { const n = parseFloat(v); return isFinite(n) ? n : 0; };
+  safe.top  = Math.max(10, parse(cs.top)  + 6);
+  safe.bottom = Math.max(10, parse(cs.bottom) + 6);
+  probe.remove();
+}
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  dpr = Math.min(2, window.devicePixelRatio || 1);
+  W = w; H = h;
+  canvas.width = Math.round(w * dpr);
+  canvas.height = Math.round(h * dpr);
+  canvas.style.width = w + 'px';
+  canvas.style.height = h + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  getSafeInsets();
+  if (ball) {
+    ball.position.x = Math.min(W - 60, Math.max(60, ball.position.x));
+    ball.position.y = Math.min(H - 60, Math.max(60, ball.position.y));
+  }
+  if (ai) computeAIStrikeX();
+}
+
+/* ============================================================
+   5. PHYSICS ENGINE (Matter.js)
+   ============================================================ */
+const MatterAlias = window.Matter;
+const { Engine, Bodies, Body, Composite } = MatterAlias;
+let engine, world, ball;
+
+function createEngine() {
+  engine = Engine.create();
+  engine.gravity.x = 0; engine.gravity.y = 0;          /* no gravity */
+  engine.enableSleeping = false;
+  engine.positionIterations = 8;
+  engine.velocityIterations = 6;
+  world = engine.world;
+  rebuildBall();
+}
+
+function rebuildBall() {
+  const old = ball;
+  const pos = old ? { x: old.position.x, y: old.position.y } : { x: W / 2, y: H / 2 };
+  const vel = old ? { x: old.velocity.x, y: old.velocity.y } : { x: 0, y: 0 };
+  const spin = old ? old.spin : 0;
+  const renderAngle = old ? old.renderAngle : 0;
+  if (old) Composite.remove(world, old);
+  ball = Bodies.circle(pos.x, pos.y, cfg.ballRadius, {
+    label: 'ball', restitution: cfg.restitution,
+    friction: 0.2, frictionAir: 0, frictionStatic: 0, density: 0.001
+  });
+  ball.r = cfg.ballRadius;       /* Matter only sets circleRadius; we need r */
+  Body.setVelocity(ball, vel);
+  ball.spin = spin;              /* rad/s, + = counter-clockwise */
+  ball.renderAngle = renderAngle;
+  ball.hitCd = 0;
+  ball.trail = [];
+  Composite.add(world, ball);
+}
+
+function applyPhysicsToBodies() {
+  if (ball) ball.restitution = cfg.restitution;
+}
+
+/* deterministic top/bottom wall bounce.  Matter's Verlet solver cannot
+   reliably reflect a fast ball (it tunnels through at serve speed), so we
+   clamp the position and reflect the velocity ourselves.  Spin↔translation
+   exchange matches the original Matter collision handler (top wall:
+   slip = vx + ω·R → spin decreases; bottom wall: slip = vx − ω·R → spin
+   increases).  vx must be expressed in px/tick to match the tuned units. */
+function bounceWall(dtMs) {
+  const r = ball.r;
+  const vxPxT = ball.velocity.x * dtMs;      /* px/tick, mirrors Matter's units */
+  let slip = 0, dir = 0;
+  if (ball.position.y < r && ball.velocity.y < 0) {
+    ball.position.y = r;
+    ball.velocity.y = -ball.velocity.y * cfg.restitution;
+    slip = vxPxT * 1000 + ball.spin * r;
+    dir = -1;                                 /* top wall */
+  } else if (ball.position.y > H - r && ball.velocity.y > 0) {
+    ball.position.y = H - r;
+    ball.velocity.y = -ball.velocity.y * cfg.restitution;
+    slip = vxPxT * 1000 - ball.spin * r;
+    dir = 1;                                  /* bottom wall */
+  } else {
+    return;
+  }
+  ball.spin = clamp(ball.spin + dir * cfg.wallSpin * slip / r, -220, 220);
+  ball.velocity.x *= 0.96;
+  sfx.tick();
+}
+
+/* ============================================================
+   6. GAME STATE MACHINE
+   ============================================================ */
+const STATE = { READY: 'ready', SERVE: 'serve', PLAYING: 'playing', GOAL: 'goal', PAUSED: 'paused' };
+let state = STATE.READY;
+let prevState = STATE.READY;
+let paused = false;
+const scores = [0, 0];
+let serveTimer = 0, goalTimer = 0;
+let message = '', messageSub = '', messageTint = '#ffffff', messageTimer = 0;
+let goalFlash = [0, 0];           /* seconds remaining, per side */
+let aiSide = null;                /* null = 2-player mode */
+const players = {
+  1: { front: { x: 1, y: 0 }, ready: false, color: '#3ee7ff', name: 'P1' },
+  2: { front: { x: -1, y: 0 }, ready: false, color: '#ff9d3e', name: 'P2' }
+};
+
+function setMessage(text, color, dur) {
+  message = text; messageTint = color || '#fff'; messageTimer = dur || 1.4;
+}
+
+function resetForServe() {
+  strokes.length = 0;
+  activePointers = {};
+  Body.setPosition(ball, { x: W / 2, y: H / 2 });
+  Body.setVelocity(ball, { x: 0, y: 0 });
+  ball.spin = 0; ball.hitCd = 0; ball.trail = [];
+  state = STATE.SERVE;
+  serveTimer = 850;
+}
+
+function startReadyPhase() {
+  state = STATE.READY;
+  scores[0] = 0; scores[1] = 0;
+  players[1].ready = players[2].ready = false;
+  aiSide = null;
+  ai.targetY = H / 2; ai.predY = H / 2; ai.cooldown = 0; ai.prevX = null;
+  Body.setPosition(ball, { x: W / 2, y: H / 2 });
+  Body.setVelocity(ball, { x: 0, y: 0 });
+  ball.spin = 0; ball.trail = [];
+}
+
+function beginPoint() {
+  /* launch the ball toward the player who just conceded (or random at start) */
+  const receiver = lastScorer || (Math.random() < 0.5 ? 1 : 2);
+  lastScorer = null;
+  /* travel toward the receiver: their front faces the opponent, so go the
+     opposite way (−front.x) */
+  const dir = -players[receiver].front.x;
+  const speed = cfg.baseBallSpeed / 1000;
+  const ang = (Math.random() - 0.5) * 0.7;          /* ±~20° off horizontal */
+  Body.setPosition(ball, { x: W / 2, y: H / 2 });
+  Body.setVelocity(ball, {
+    x: Math.cos(ang) * speed * dir,
+    y: Math.sin(ang) * speed
+  });
+  ball.spin = 0; ball.hitCd = 250; ball.trail = [];
+  state = STATE.PLAYING;
+}
+let lastScorer = null;
+
+function onGoal(concededBy) {
+  const scorer = concededBy === 1 ? 2 : 1;
+  scores[scorer - 1]++;
+  goalFlash[concededBy - 1] = 1.0;
+  state = STATE.GOAL;
+  goalTimer = 1300;
+  lastScorer = concededBy;
+  setMessage(players[scorer].name + ' SCORES!', players[scorer].color, 1.3);
+  sfx.goal();
+  burst(ball.position.x, ball.position.y, players[scorer].color, 26);
+  Body.setVelocity(ball, { x: 0, y: 0 });
+  ball.trail = [];
+}
+
+function togglePause() {
+  if (paused) { paused = false; state = prevState; }
+  else { prevState = state; paused = true; }
+  sfx.ui();
+}
+
+function computeAIStrikeX() {
+  if (aiSide) {
+    ai.strikeX = W / 2 - players[aiSide].front.x * W * 0.14;
+  }
+}
+
+/* ============================================================
+   7. INPUT & STROKES (pointer events + touch fallback)
+   ============================================================ */
+let strokes = [];
+let activePointers = {};
+const UI = {
+  pauseCx: 0, pauseCy: 0, pauseR: 30,
+  gearCx: 0, gearCy: 0, gearR: 26
+};
+
+function isInPlayerHalf(x, side) {
+  return side === 1 ? x <= W / 2 : x > W / 2;
+}
+
+function eventPos(e) {
+  const rect = canvas.getBoundingClientRect();
+  let x, y;
+  if (e.touches && e.touches.length) { x = e.touches[0].clientX; y = e.touches[0].clientY; }
+  else if (e.changedTouches && e.changedTouches.length) { x = e.changedTouches[0].clientX; y = e.changedTouches[0].clientY; }
+  else { x = e.clientX; y = e.clientY; }
+  return { x: x - rect.left, y: y - rect.top };
+}
+
+function hitPause(p) { return Math.hypot(p.x - UI.pauseCx, p.y - UI.pauseCy) <= UI.pauseR + 14; }
+function hitGear(p)   { return Math.hypot(p.x - UI.gearCx,   p.y - UI.gearCy)   <= UI.gearR + 14; }
+
+let strokeCounter = 0;
+function onDown(p, pointerId) {
+  sfx.unlock();
+  if (settingsEl.classList.contains('open')) return;
+  if (hitPause(p)) { togglePause(); return; }
+  if (hitGear(p))  { openSettings(); return; }
+  if (paused) return;                          /* frozen while paused */
+  if (state === STATE.READY) {
+    const side = p.x <= W / 2 ? 1 : 2;
+    players[side].ready = true;
+    sfx.ready();
+    beginReadyCountdown();
+    return;
+  }
+  if (state !== STATE.PLAYING && state !== STATE.SERVE) return;
+
+  /* start a stroke in the player's own half */
+  const side = p.x <= W / 2 ? 1 : 2;
+  const s = {
+    _id: ++strokeCounter,
+    player: side,
+    points: [{ x: clampX(p.x, side), y: clamp(p.y, 0, H), t: performance.now() }],
+    age: 0, consumed: false, artificial: false,
+    vel: { x: 0, y: 0 }, tangent: { x: 1, y: 0 }, curvature: 0
+  };
   strokes.push(s);
-  activePointers.set(id, s);
-}
-function pointerMove(x, y, id){
-  const s = activePointers.get(id);
-  if (!s || s.done) return;
-  // clamp inside own half so a stroke can't cross the middle line
-  if (s.player === 1) x = Math.min(x, W/2 - 2); else x = Math.max(x, W/2 + 2);
-  const last = s.pts[s.pts.length-1];
-  if (Math.hypot(x-last.x, y-last.y) > 3) s.pts.push({x, y, t: nowS()});
-}
-function pointerUp(id){
-  const s = activePointers.get(id);
-  if (s){ s.done = true; s.born = nowS(); }   // lifetime counts from release
-  activePointers.delete(id);
+  activePointers[pointerId] = s;
 }
 
-/* geometry helpers */
-function closestOnSeg(px,py, ax,ay, bx,by){
-  const abx = bx-ax, aby = by-ay;
-  const len2 = abx*abx + aby*aby || 1e-6;
-  let t = ((px-ax)*abx + (py-ay)*aby) / len2;
-  t = Math.max(0, Math.min(1, t));
-  return {x: ax + abx*t, y: ay + aby*t, t};
-}
-
-/* Ball ↔ stroke contact. Called each step. Implements the
-   table-tennis "tally": outgoing velocity/spin combine the
-   incoming ball velocity, incoming spin, and the local stroke
-   (paddle) velocity, tangent and curvature at the contact point. */
-function strokeCollisions(){
-  const bx = ball.position.x, by = ball.position.y, r = ball.circleRadius;
-  for (const s of strokes){
-    if (s.hitDone) continue;
-    const pts = s.pts;
-    for (let i = 1; i < pts.length; i++){
-      const a = pts[i-1], b = pts[i];
-      const c = closestOnSeg(bx,by, a.x,a.y, b.x,b.y);
-      const d = Math.hypot(bx-c.x, by-c.y);
-      if (d > r + 4) continue;
-
-      /* --- contact! compute local paddle properties --- */
-      // tangent of the stroke at contact (the paddle face direction)
-      let tx = b.x-a.x, ty = b.y-a.y;
-      const tl = Math.hypot(tx,ty) || 1; tx/=tl; ty/=tl;
-      // normal pointing away from the stroke toward the ball
-      let nx = bx-c.x, ny = by-c.y;
-      const nl = Math.hypot(nx,ny) || 1; nx/=nl; ny/=nl;
-
-      // local stroke (hand) velocity at contact, from timestamps
-      const dtSeg = Math.max(1e-3, b.t-a.t);
-      let svx = (b.x-a.x)/dtSeg, svy = (b.y-a.y)/dtSeg;
-      // stroke strength ∝ total stroke length (short=weak, long=strong)
-      let strokeLen = 0;
-      for (let j=1;j<pts.length;j++) strokeLen += Math.hypot(pts[j].x-pts[j-1].x, pts[j].y-pts[j-1].y);
-      const lenFactor = Math.min(2.2, 0.35 + strokeLen/220);
-
-      // local curvature (lean of the paddle face): angle change around i
-      let curv = 0;
-      const i0 = Math.max(1, i-2), i1 = Math.min(pts.length-1, i+2);
-      if (i1 > i0){
-        const a0 = Math.atan2(pts[i0].y-pts[i0-1].y, pts[i0].x-pts[i0-1].x);
-        const a1 = Math.atan2(pts[i1].y-pts[i1-1].y, pts[i1].x-pts[i1-1].x);
-        let da = a1-a0;
-        while (da >  Math.PI) da -= 2*Math.PI;
-        while (da < -Math.PI) da += 2*Math.PI;
-        curv = da;   // signed lean of the face
-      }
-
-      /* --- incoming state --- */
-      let vx = ball.velocity.x*60, vy = ball.velocity.y*60;
-
-      // 1) reflect ball velocity about the paddle face (tangent line)
-      const vn = vx*nx + vy*ny;               // normal component
-      const vt = vx*tx + vy*ty;               // tangential component
-      let rvx = vt*tx - vn*nx*0.9;            // absorb a bit of normal energy
-      let rvy = vt*ty - vn*ny*0.9;
-
-      // 2) add the stroke's push (the paddle carries the ball)
-      const F = P("STROKE_FORCE") * lenFactor;
-      rvx += svx * F; rvy += svy * F;
-
-      /* 3) spin from the contact:
-         relative tangential slip between paddle surface and ball
-         surface produces spin, plus the face lean (curvature). */
-      const slip = (svx*tx + svy*ty) - vt - ballSpin*r;
-      let newSpin = ballSpin*0.35 + slip*0.012 + curv*10;
-      newSpin = Math.max(-60, Math.min(60, newSpin));
-
-      /* 4) topspin/backspin classification vs the striker's "front":
-         front direction = toward the opponent. */
-      const frontX = s.player === 1 ? 1 : -1;
-      const strokeDirX = svx / (Math.hypot(svx,svy)||1);
-      const straightness = Math.abs(curv) < 0.5;
-      const spd0 = Math.hypot(rvx, rvy) || 1;
-      if (straightness && strokeDirX*frontX > 0.5){
-        // back→front = topspin: speed up
-        const g = 1 + P("TOPSPIN_GAIN")*lenFactor*0.7;
-        rvx *= g; rvy *= g;
-        newSpin += frontX * 14;                     // forward roll
-      } else if (straightness && strokeDirX*frontX < -0.5){
-        // front→back = backspin: slow down
-        const g = Math.max(0.15, 1 - P("BACKSPIN_LOSS"));
-        rvx *= g; rvy *= g;
-        newSpin -= frontX * 14;
-      }
-
-      // 5) guarantee the ball leaves toward the opponent (redirect)
-      if (rvx*frontX < 60) rvx = frontX * Math.max(120, Math.abs(rvx));
-      // clamp
-      const ns = Math.hypot(rvx,rvy), max = P("MAX_SPEED");
-      if (ns > max){ rvx *= max/ns; rvy *= max/ns; }
-      if (ns < 100){ rvx *= 140/(ns||1); rvy *= 140/(ns||1); }
-
-      Body.setVelocity(ball, {x: rvx/60, y: rvy/60});
-      // push ball off the surface to avoid re-collision
-      Body.setPosition(ball, {x: bx + nx*(r+6-d), y: by + ny*(r+6-d)});
-      ballSpin = newSpin;
-      s.hitDone = true;                 // one hit per stroke
-      lastHitter = s.player;
-      flash = 1;
-      return;
-    }
+function onMove(p, pointerId) {
+  const s = activePointers[pointerId];
+  if (!s || s.consumed) return;
+  const last = s.points[s.points.length - 1];
+  const px = clampX(p.x, s.player), py = clamp(p.y, 0, H);
+  if (Math.hypot(px - last.x, py - last.y) >= 2.5) {
+    s.points.push({ x: px, y: py, t: performance.now() });
   }
 }
 
-/* ------------------------------------------------------------
-   SECTION 4 — AI OPPONENT (controls the right half in 1P mode)
-   Classic-Pong-style tracking: watches the ball, and when it is
-   reachable, "draws" a straight back→front stroke through it.
-   Reaction speed comes from the AI_REACTION slider.
-   ------------------------------------------------------------ */
-let singlePlayer = false;
-let aiCooldown = 0;
-let aiTargetY = 0;
+function onUp(pointerId) { delete activePointers[pointerId]; }
 
-function aiUpdate(dt){
-  if (!singlePlayer || state !== "play") return;
-  aiCooldown -= dt;
-  const react = P("AI_REACTION");            // 0..1
-  // lazily track the ball's y (slower tracking at low reaction)
-  aiTargetY += (ball.position.y - aiTargetY) * Math.min(1, dt * (2 + react*10));
-  const bx = ball.position.x, vx = ball.velocity.x*60;
-  const inMyHalf = bx > W/2 + 40;
-  const incoming = vx > -50;
-  if (inMyHalf && incoming && bx > W*0.62 && aiCooldown <= 0){
-    // draw a synthetic stroke: straight line from back(right) → front(left)
-    const y = aiTargetY + (Math.random()-0.5) * (1-react) * 160;
-    const x0 = Math.min(W - GOAL_W() - 8, bx + 90);
-    const x1 = Math.max(W/2 + 10, bx - 110);
-    const t0 = nowS(), swing = 0.10;
-    const pts = [];
-    for (let i=0;i<=6;i++){
-      const q = i/6;
-      pts.push({x: x0 + (x1-x0)*q, y: y + (Math.random()-0.5)*4, t: t0 + swing*q});
+function clampX(x, side) { return side === 1 ? Math.min(x, W / 2 - 1) : Math.max(x, W / 2 + 1); }
+function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+
+let readyTimer = 0;
+function beginReadyCountdown() {
+  if (state !== STATE.READY) return;
+  aiSide = players[1].ready && players[2].ready ? null : (players[1].ready ? 2 : 1);
+  if (aiSide) computeAIStrikeX();
+  resetForServe();
+}
+
+/* ---- pointer events wiring (with touch fallback) ---- */
+const POINTER_OK = 'PointerEvent' in window;
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+if (POINTER_OK) {
+  canvas.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    if (canvas.setPointerCapture) { try { canvas.setPointerCapture(e.pointerId); } catch (err) {} }
+    const p = eventPos(e);
+    onDown(p, e.pointerId);
+  }, { passive: false });
+  window.addEventListener('pointermove', e => {
+    const p = eventPos(e);
+    onMove(p, e.pointerId);
+  }, { passive: false });
+  window.addEventListener('pointerup', e => onUp(e.pointerId));
+  window.addEventListener('pointercancel', e => onUp(e.pointerId));
+} else {
+  canvas.addEventListener('touchstart', e => {
+    e.preventDefault();
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const t = e.changedTouches[i];
+      onDown({ x: t.clientX, y: t.clientY }, t.identifier);
     }
-    strokes.push({pts, player:2, born:nowS(), done:true});
-    aiCooldown = 0.9 - react*0.65;           // faster reaction → shorter cooldown
+  }, { passive: false });
+  window.addEventListener('touchmove', e => {
+    e.preventDefault();
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const t = e.changedTouches[i];
+      onMove({ x: t.clientX, y: t.clientY }, t.identifier);
+    }
+  }, { passive: false });
+  window.addEventListener('touchend', e => {
+    for (let i = 0; i < e.changedTouches.length; i++) onUp(e.changedTouches[i].identifier);
+  });
+  window.addEventListener('touchcancel', e => {
+    for (let i = 0; i < e.changedTouches.length; i++) onUp(e.changedTouches[i].identifier);
+  });
+  canvas.addEventListener('mousedown', e => onDown(eventPos(e), 'mouse'));
+  window.addEventListener('mousemove', e => onMove(eventPos(e), 'mouse'));
+  window.addEventListener('mouseup', () => onUp('mouse'));
+}
+
+/* iOS pinch/gesture guard */
+window.addEventListener('gesturestart', e => e.preventDefault());
+window.addEventListener('gesturechange', e => e.preventDefault());
+window.addEventListener('touchmove', e => { if (!POINTER_OK) e.preventDefault(); }, { passive: false });
+window.addEventListener('resize', () => { resize(); if (state === STATE.READY) startReadyPhase(); });
+window.addEventListener('orientationchange', () => setTimeout(resize, 150));
+
+/* ============================================================
+   8. STROKE PHYSICS (the "paddle" hit model)
+   ============================================================ */
+function vecLen(v) { return Math.hypot(v.x, v.y); }
+function vecDot(a, b) { return a.x * b.x + a.y * b.y; }
+function vecPerp(v) { return { x: -v.y, y: v.x }; }
+
+/* total drawn length of a stroke (px) — powers the hit force */
+function strokeLen(s) {
+  let L = 0;
+  for (let i = 1; i < s.points.length; i++) {
+    L += Math.hypot(s.points[i].x - s.points[i - 1].x, s.points[i].y - s.points[i - 1].y);
+  }
+  return L;
+}
+
+/* velocity (px/ms) of the racket swing at stroke sample index k */
+function strokeVelAt(stroke, k) {
+  if (stroke.artificial) return stroke.vel;
+  const pts = stroke.points;
+  const a = Math.max(0, k - 3), b = Math.min(pts.length - 1, k + 3);
+  const dtMs = pts[b].t - pts[a].t;
+  if (dtMs <= 0) return { x: 0, y: 0 };
+  let v = {
+    x: (pts[b].x - pts[a].x) / dtMs,
+    y: (pts[b].y - pts[a].y) / dtMs
+  };
+  const m = Math.hypot(v.x, v.y);
+  if (m > 2.5) { v.x *= 2.5 / m; v.y *= 2.5 / m; }      /* cap: 2500 px/s */
+  return v;
+}
+/* unit tangent of the curve at sample k (paddle face is perpendicular) */
+function tangentAt(stroke, k) {
+  if (stroke.artificial) return stroke.tangent;
+  const pts = stroke.points;
+  const a = Math.max(0, k - 1), b = Math.min(pts.length - 1, k + 1);
+  let dx = pts[b].x - pts[a].x, dy = pts[b].y - pts[a].y;
+  const m = Math.hypot(dx, dy) || 1;
+  return { x: dx / m, y: dy / m };
+}
+/* signed curvature (rad) of the curve at sample k — the "lean" of the paddle */
+function curvatureAt(stroke, k) {
+  if (stroke.artificial) return stroke.curvature;
+  const pts = stroke.points;
+  if (pts.length < 3) return 0;
+  const a = Math.max(0, k - 1), b = Math.min(pts.length - 1, k + 1);
+  if (b - a < 2) return 0;
+  const ang1 = Math.atan2(pts[k].y - pts[a].y, pts[k].x - pts[a].x);
+  const ang2 = Math.atan2(pts[b].y - pts[k].y, pts[b].x - pts[k].x);
+  let d = ang2 - ang1;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
+
+/* ---- The contact model.
+   The drawn curve = the racket face at contact:
+   * tangent of curve  → face alignment (lean → mixed spin)
+   * racket velocity   → swing power & direction
+   * incoming ball velocity & spin → "tally" of both motions
+   Result: reflected velocity + swing transfer + spin from
+   topspin/backspin (frontward component), slip (friction) and
+   curvature (face lean).                                    ---- */
+function computeHit(stroke, k, ball) {
+  const player = players[stroke.player];
+  const front = player.front;
+  const cp = stroke.points[k];
+
+  const racketV = strokeVelAt(stroke, k);              /* px/ms */
+  const tangent = tangentAt(stroke, k);
+  const curvature = curvatureAt(stroke, k);
+
+  /* paddle face normal (choose the side facing the opponent) */
+  let faceN = vecPerp(tangent);
+  if (vecDot(faceN, front) < 0) { faceN = { x: -faceN.x, y: -faceN.y }; }
+
+  /* relative velocity of the ball w.r.t. the racket at contact */
+  const rel = { x: ball.velocity.x - racketV.x, y: ball.velocity.y - racketV.y };
+  const vn = vecDot(rel, faceN);
+
+  /* reflect the relative velocity across the face (restitution) —
+     this is the "block/absorb" term: it matters when the face is
+     presented perpendicular to the incoming ball. */
+  let refl;
+  if (vn < 0) {
+    refl = {
+      x: rel.x - (1 + cfg.restitution) * vn * faceN.x,
+      y: rel.y - (1 + cfg.restitution) * vn * faceN.y
+    };
+  } else { refl = { x: rel.x, y: rel.y }; }
+
+  /* direction = weighted mix of the swing (dominant, the paddle motion
+     sends the ball where the player swipes), the reflection and a
+     constant forward kick. A back→front swipe therefore returns the
+     ball toward the opponent even against a fast incoming ball. */
+  let dx = refl.x * 0.35 + racketV.x * 0.85 + front.x * 0.45;
+  let dy = refl.y * 0.35 + racketV.y * 0.85 + front.y * 0.45;
+  const dl = Math.hypot(dx, dy) || 1;
+  dx /= dl; dy /= dl;
+
+  /* speed from contact + swing + drawn length, scaled by strokeForce */
+  const rackFront = racketV.x * front.x + racketV.y * front.y;   /* signed, px/ms */
+  const swingSpeed = Math.hypot(racketV.x, racketV.y);
+  const swingN = clamp(Math.max(0, rackFront) / 0.7, 0, 1);      /* forward motion, 0..1 */
+  const lenN = clamp(strokeLen(stroke) / 500, 0, 1);             /* force ∝ drawn length */
+  let speed = (0.20 + swingSpeed * 0.5 + Math.abs(vn) * 0.4 + lenN * 0.45) * cfg.strokeForce;
+  if (rackFront > 0) speed *= (1 + cfg.topspinGain * swingN);          /* topspin speeds up */
+  else speed *= (1 - cfg.backspinLoss * clamp(-rackFront / 0.7, 0, 1)); /* backspin slows   */
+  speed = clamp(speed, 0.12, cfg.maxBallSpeed / 1000);
+
+  Body.setVelocity(ball, { x: dx * speed, y: dy * speed });
+
+  /* ---- spin tally: keep part of incoming, add imparted spin ---- */
+  const slip = vecDot(rel, tangent);                       /* friction slip */
+  const imparted =
+    (-front.x) * rackFront * 22 +                          /* topspin/backspin */
+    (-slip) * (700 / Math.max(1, ball.r)) * 0.5 +          /* slip → spin      */
+    curvature * 110;                                       /* face lean → spin */
+  ball.spin = clamp(ball.spin * 0.85 + imparted, -220, 220);
+
+  ball.hitCd = 150;
+  stroke.consumed = true;
+  burst(cp.x, cp.y, player.color, 14);
+  sfx.hit(speed * 1000);
+}
+
+/* distance from point p to segment a-b */
+function distToSeg(p, a, b) {
+  const abx = b.x - a.x, aby = b.y - a.y;
+  const l2 = abx * abx + aby * aby;
+  if (l2 === 0) return Math.hypot(p.x - a.x, p.y - a.y);
+  let t = ((p.x - a.x) * abx + (p.y - a.y) * aby) / l2;
+  t = clamp(t, 0, 1);
+  return Math.hypot(p.x - (a.x + abx * t), p.y - (a.y + aby * t));
+}
+
+/* find the nearest active stroke contact; return {stroke,k} or null */
+function findStrokeContact() {
+  if (ball.hitCd > 0) return null;
+  let best = null, bestD = Infinity;
+  const reach = Math.max(ball.r + 40, 50);
+  for (const s of strokes) {
+    if (s.consumed || s.points.length < 2) continue;
+    const pts = s.points;
+    /* stroke only acts inside its own player's half */
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      if (!isInPlayerHalf(p.x, s.player)) continue;
+      let d = Math.hypot(p.x - ball.position.x, p.y - ball.position.y);
+      if (i > 0) d = Math.min(d, distToSeg(ball.position, pts[i - 1], p));
+      if (d < bestD) { bestD = d; best = { s, k: i }; }
+    }
+  }
+  if (best && bestD <= reach) return best;
+  return null;
+}
+
+/* ============================================================
+   9. AI OPPONENT (classic Pong-style ball tracking)
+   ============================================================ */
+const ai = { targetY: 0, predY: 0, strikeX: 0, cooldown: 0, prevX: null };
+
+function updateAI(dtMs) {
+  if (!aiSide || state !== STATE.PLAYING) return;
+  const player = players[aiSide];
+  const front = player.front;
+  const dtS = dtMs / 1000;
+
+  ai.cooldown = Math.max(0, ai.cooldown - dtS);
+  const bv = ball.velocity;
+  const approaching = vecDot(bv, front) < 0;      /* ball is moving toward AI */
+
+  if (approaching && bv.x !== 0) {
+    /* predict ball height when it reaches the AI's strike line */
+    const dtToLine = (ai.strikeX - ball.position.x) / bv.x;
+    if (dtToLine > 0) {
+      ai.predY = clamp(ball.position.y + bv.y * dtToLine, 10, H - 10);
+    }
+  } else {
+    ai.predY = H / 2;                             /* drift to centre */
+  }
+
+  /* reaction speed controls how fast the tracked target converges */
+  const rate = 0.3 + cfg.aiReaction * 6;
+  ai.targetY += (ai.predY - ai.targetY) * Math.min(1, rate * dtS);
+
+  /* commit a hit when the ball has entered the AI's own half, is moving
+     toward it, and has reached the strike-line zone (the ball penetrates
+     into the AI's region before being returned). */
+  const inHalf = front.x > 0 ? ball.position.x <= W / 2 : ball.position.x >= W / 2;
+  const reachLine = Math.abs(ball.position.x - ai.strikeX) <= 20 + (1 - cfg.aiReaction) * 20;
+  const crossed = inHalf && approaching && reachLine;
+  const aimErr = (1 - cfg.aiReaction) * 80;
+  const window = ball.r + 8 + (1 - cfg.aiReaction) * 60;
+  if (crossed && ai.cooldown === 0 && Math.abs(ai.targetY - ball.position.y) <= window) {
+    ai.cooldown = 0.45;
+    aiSwing();
   }
 }
 
-/* ------------------------------------------------------------
-   SECTION 5 — RENDERING
-   ------------------------------------------------------------ */
-let flash = 0;
-function draw(){
-  ctx.clearRect(0,0,W,H);
+/* synthesize a stroke (invisible racket) and apply the same hit model */
+function aiSwing() {
+  const player = players[aiSide];
+  const front = player.front;
+  const aimErr = (1 - cfg.aiReaction) * 70;
+  const contact = {
+    x: ball.position.x - front.x * ball.r * 0.6,
+    y: ball.position.y + (Math.random() - 0.5) * aimErr
+  };
+  const origin = { x: contact.x - front.x * 64, y: ai.targetY };
 
-  // table surface
-  ctx.fillStyle = getCSS("--table");
-  ctx.fillRect(0,0,W,H);
+  /* build a small curved stroke for visuals + physics */
+  const pts = [];
+  const n = 7;
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    const x = origin.x + (contact.x - origin.x) * t;
+    const y = origin.y + (contact.y - origin.y) * t;
+    pts.push({ x, y, t: i * 14 });
+  }
+  const dx = contact.x - origin.x, dy = contact.y - origin.y;
+  const m = Math.hypot(dx, dy) || 1;
+  const desired = { x: front.x * 0.55 + dy * 0.0004, y: dy / m * 0.3 };
+  const dm = Math.hypot(desired.x, desired.y) || 1;
+  const vel = { x: desired.x / dm * 0.85, y: desired.y / dm * 0.85 };
 
-  // goal strips (lateral edges) — distinct colors per player back
-  const gw = GOAL_W();
-  ctx.fillStyle = getCSS("--goal1"); ctx.fillRect(0,0,gw,H);           // P1 back
-  ctx.fillStyle = getCSS("--goal2"); ctx.fillRect(W-gw,0,gw,H);        // P2 back
-  ctx.strokeStyle = "rgba(255,255,255,.25)"; ctx.lineWidth = 2;
-  ctx.strokeRect(1,0,gw,H); ctx.strokeRect(W-gw-1,0,gw,H);
+  const stroke = {
+    player: aiSide, points: pts, age: 0, consumed: false, artificial: true,
+    vel, tangent: { x: dx / m, y: dy / m }, curvature: (Math.random() - 0.5) * 0.5
+  };
+  strokes.push(stroke);
 
-  // middle dotted line (the net)
-  ctx.strokeStyle = getCSS("--line"); ctx.globalAlpha = .6;
-  ctx.setLineDash([10,14]); ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.moveTo(W/2, 0); ctx.lineTo(W/2, H); ctx.stroke();
-  ctx.setLineDash([]); ctx.globalAlpha = 1;
+  /* the ball may have moved a hair; recompute nearest index */
+  let k = Math.round(pts.length / 2);
+  for (let i = 0; i < pts.length; i++) {
+    if (Math.hypot(pts[i].x - ball.position.x, pts[i].y - ball.position.y) <
+        Math.hypot(pts[k].x - ball.position.x, pts[k].y - ball.position.y)) k = i;
+  }
+  computeHit(stroke, k, ball);
+}
 
-  // strokes (visible for STROKE_LIFE seconds, fading out)
-  const life = P("STROKE_LIFE");
-  for (const s of strokes){
-    const age = s.done ? nowS() - s.born : 0;
-    const alpha = s.done ? Math.max(0, 1 - age/life) : 1;
-    if (alpha <= 0) continue;
-    ctx.strokeStyle = s.player === 1 ? getCSS("--p1") : getCSS("--p2");
-    ctx.globalAlpha = alpha * .9;
-    ctx.lineWidth = 6; ctx.lineCap = "round"; ctx.lineJoin = "round";
+/* ============================================================
+   10. STEP / UPDATE (frozen while paused → no physics glitches)
+   ============================================================ */
+let lastTime = performance.now();
+
+function step(dtMs) {
+  if (paused) return;
+
+  /* ---- state timers ---- */
+  if (state === STATE.READY) {
+    return;
+  }
+  if (state === STATE.SERVE) {
+    serveTimer -= dtMs;
+    if (serveTimer <= 0) beginPoint();
+    return;
+  }
+  if (state === STATE.GOAL) {
+    goalTimer -= dtMs;
+    if (goalTimer <= 0) resetForServe();
+    return;
+  }
+  if (state !== STATE.PLAYING) return;
+
+  /* ---- active strokes: age, expire, contact ---- */
+  for (let i = strokes.length - 1; i >= 0; i--) {
+    const s = strokes[i];
+    s.age += dtMs;
+    if (s.age > cfg.strokeLifetime * 1000 || (s.points.length < 2 && s.age > 150)) strokes.splice(i, 1);
+  }
+  const contact = findStrokeContact();
+  if (contact) computeHit(contact.s, contact.k, ball);
+  if (ball.hitCd > 0) ball.hitCd -= dtMs;
+
+  /* ---- custom spin physics (before Matter integration) ---- */
+  const v = ball.velocity;
+  const speed = Math.hypot(v.x, v.y);
+
+  /* Magnus effect: dv = C * ω × v  (⊥ to velocity, curving flight) */
+  const magF = 6e-6 * cfg.magnus * ball.spin * dtMs;
+  v.x -= magF * v.y;
+  v.y += magF * v.x;
+
+  /* quadratic air drag (kept light so rallies stay fast) */
+  const dragF = cfg.airDrag * 0.00015 * Math.hypot(v.x, v.y) * dtMs;
+  v.x -= dragF * v.x;
+  v.y -= dragF * v.y;
+
+  /* spin decay */
+  ball.spin *= Math.max(0, 1 - cfg.spinDecay * dtMs / 1000);
+
+  /* Matter integrates velocity as px per Engine.update tick, not px/ms,
+     so scale our px/ms velocity by the frame delta before handing it over */
+  Body.setVelocity(ball, { x: v.x * dtMs, y: v.y * dtMs });
+
+  /* ---- Matter integration ---- */
+  Engine.update(engine, dtMs);
+
+  /* normalise Matter's px/tick velocity back to px/ms for all our math */
+  ball.velocity.x /= dtMs;
+  ball.velocity.y /= dtMs;
+
+  /* deterministic top/bottom wall bounce (replaces Matter wall bodies,
+     which let the ball tunnel through at serve speed) */
+  bounceWall(dtMs);
+
+  /* keep ball in playable speed range */
+  let s2 = Math.hypot(ball.velocity.x, ball.velocity.y);
+  const maxV = cfg.maxBallSpeed / 1000;
+  if (s2 > maxV) {
+    Body.setVelocity(ball, { x: ball.velocity.x * maxV / s2, y: ball.velocity.y * maxV / s2 });
+    s2 = maxV;
+  }
+  if (s2 < 0.06) {
+    const dir = ball.position.x < W / 2 ? 0.1 : -0.1;
+    Body.setVelocity(ball, { x: dir, y: 0.05 });
+  }
+
+  /* ---- ball spin rendering angle & motion trail ---- */
+  ball.renderAngle += ball.spin * dtMs / 1000;
+  ball.trail.push({ x: ball.position.x, y: ball.position.y });
+  if (ball.trail.length > 15) ball.trail.shift();
+
+  /* ---- AI ---- */
+  updateAI(dtMs);
+
+  /* ---- particles ---- */
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx * dtMs / 1000;
+    p.y += p.vy * dtMs / 1000;
+    p.life -= dtMs / 1000;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+
+  /* ---- goal detection (lateral edges, like classic Pong) ---- */
+  if (ball.position.x < -40) onGoal(1);
+  else if (ball.position.x > W + 40) onGoal(2);
+}
+
+/* particles for hits & goals */
+const particles = [];
+function burst(x, y, color, n) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const sp = 120 + Math.random() * 320;
+    particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.35 + Math.random() * 0.3, color, r: 1.5 + Math.random() * 2.5 });
+  }
+}
+
+/* ============================================================
+   11. RENDERING
+   ============================================================ */
+const COL = { p1: '#3ee7ff', p2: '#ff9d3e', bg0: '#0b1020', bg1: '#131b38', ball: '#ffffff', line: '#7ff0ff' };
+
+function drawBackground() {
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, COL.bg0);
+  g.addColorStop(0.5, COL.bg1);
+  g.addColorStop(1, COL.bg0);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+
+  /* subtle region tints so each half is readable */
+  ctx.fillStyle = 'rgba(62,231,255,0.035)';
+  ctx.fillRect(0, 0, W / 2, H);
+  ctx.fillStyle = 'rgba(255,157,62,0.035)';
+  ctx.fillRect(W / 2, 0, W / 2, H);
+}
+
+function drawGoalStrips() {
+  const wSt = Math.min(22, W * 0.03);
+  /* P1's own goal is the LEFT edge (cyan), P2's the RIGHT (orange) */
+  const draw = (x, w, color, flash) => {
+    const a = 0.16 + flash * 0.5;
+    ctx.fillStyle = color + Math.round(a * 255).toString(16).padStart(2, '0');
+    ctx.fillRect(x, 0, w, H);
+    ctx.fillStyle = 'rgba(255,255,255,' + (0.12 + flash * 0.3) + ')';
     ctx.beginPath();
-    s.pts.forEach((p,i)=> i ? ctx.lineTo(p.x,p.y) : ctx.moveTo(p.x,p.y));
-    ctx.stroke();
-    ctx.globalAlpha = 1;
+    ctx.setLineDash([4, 8]);
+    ctx.moveTo(x + w / 2, 0); ctx.lineTo(x + w / 2, H);
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+    ctx.lineWidth = 1; ctx.stroke();
+    ctx.setLineDash([]);
+  };
+  draw(0, wSt, COL.p1, goalFlash[0]);
+  draw(W - wSt, wSt, COL.p2, goalFlash[1]);
+  goalFlash[0] = Math.max(0, goalFlash[0] - 0.016);
+  goalFlash[1] = Math.max(0, goalFlash[1] - 0.016);
+}
+
+function drawMiddleLine() {
+  ctx.strokeStyle = 'rgba(160,200,255,0.45)';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([10, 12]);
+  ctx.beginPath();
+  ctx.moveTo(W / 2, safe.top + 56);
+  ctx.lineTo(W / 2, H - safe.bottom - 56);
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+function drawHUD() {
+  const cy = safe.top + 30;
+  UI.pauseCx = W / 2; UI.pauseCy = cy;
+
+  /* pause chip */
+  ctx.fillStyle = paused ? 'rgba(60,70,110,0.55)' : 'rgba(20,30,60,0.5)';
+  roundRect(W / 2 - 26, cy - 15, 52, 30, 9);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(120,160,255,0.4)'; ctx.lineWidth = 1;
+  roundRect(W / 2 - 26, cy - 15, 52, 30, 9); ctx.stroke();
+  if (paused) {
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.moveTo(W / 2 - 6, cy - 7); ctx.lineTo(W / 2 + 8, cy); ctx.lineTo(W / 2 - 6, cy + 7);
+    ctx.closePath(); ctx.fill();
+  } else {
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(W / 2 - 7, cy - 8, 4, 16);
+    ctx.fillRect(W / 2 + 3, cy - 8, 4, 16);
   }
 
-  // ball with rotating equator line (shows spin direction & rate)
-  if (ball){
-    const {x,y} = ball.position, r = ball.circleRadius;
-    // glow on hit
-    if (flash > 0){
-      ctx.globalAlpha = flash*.5;
-      ctx.fillStyle = "#fff";
-      ctx.beginPath(); ctx.arc(x,y,r*1.8,0,7); ctx.fill();
+  /* scores on either side */
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = '800 30px system-ui, sans-serif';
+  ctx.fillStyle = COL.p1;
+  ctx.fillText(scores[0], W / 2 - 72, cy);
+  ctx.fillStyle = COL.p2;
+  ctx.fillText(scores[1], W / 2 + 72, cy);
+
+  /* small player labels */
+  ctx.font = '600 11px system-ui, sans-serif';
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  ctx.fillText(playerLabel(1), W / 2 - 72, cy + 22);
+  ctx.fillText(playerLabel(2), W / 2 + 72, cy + 22);
+
+  /* config gear at the bottom centre */
+  UI.gearCx = W / 2; UI.gearCy = H - safe.bottom - 30;
+  ctx.fillStyle = 'rgba(20,30,60,0.5)';
+  ctx.beginPath(); ctx.arc(UI.gearCx, UI.gearCy, 24, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(120,160,255,0.4)'; ctx.lineWidth = 1; ctx.stroke();
+  ctx.font = '24px system-ui, sans-serif';
+  ctx.fillStyle = '#dfe8ff';
+  ctx.fillText('\u2699', UI.gearCx, UI.gearCy + 1);
+}
+function playerLabel(side) {
+  if (state === STATE.READY && !players[side].ready) return players[side].name + ' (tap)';
+  if (aiSide === null) return players[side].name;
+  return side === aiSide ? 'CPU' : 'YOU';
+}
+
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function drawStrokes() {
+  for (const s of strokes) {
+    if (s.points.length < 2) continue;
+    const color = players[s.player].color;
+    const remain = 1 - (s.age / (cfg.strokeLifetime * 1000));
+    const alpha = s.artificial ? 0.35 : clamp(remain, 0, 1) * 0.9;
+    ctx.strokeStyle = color + Math.round(alpha * 255).toString(16).padStart(2, '0');
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.lineWidth = s.artificial ? 5 : 6;
+    ctx.beginPath();
+    ctx.moveTo(s.points[0].x, s.points[0].y);
+    for (let i = 1; i < s.points.length - 1; i++) {
+      const mx = (s.points[i].x + s.points[i + 1].x) / 2;
+      const my = (s.points[i].y + s.points[i + 1].y) / 2;
+      ctx.quadraticCurveTo(s.points[i].x, s.points[i].y, mx, my);
+    }
+    const l = s.points[s.points.length - 1];
+    ctx.lineTo(l.x, l.y);
+    ctx.stroke();
+  }
+}
+
+function drawParticles() {
+  for (const p of particles) {
+    ctx.globalAlpha = clamp(p.life * 2.5, 0, 1);
+    ctx.fillStyle = p.color;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawBall() {
+  const x = ball.position.x, y = ball.position.y, r = ball.r;
+
+  /* motion trail */
+  for (let i = 0; i < ball.trail.length; i++) {
+    const t = ball.trail[i];
+    const a = (i / ball.trail.length) * 0.22;
+    ctx.fillStyle = 'rgba(255,255,255,' + a.toFixed(3) + ')';
+    ctx.beginPath(); ctx.arc(t.x, t.y, r * (0.4 + 0.6 * i / ball.trail.length), 0, Math.PI * 2); ctx.fill();
+  }
+
+  /* glow */
+  ctx.save();
+  const glow = ctx.createRadialGradient(x, y, r * 0.5, x, y, r * 3);
+  glow.addColorStop(0, 'rgba(255,255,255,0.28)');
+  glow.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath(); ctx.arc(x, y, r * 3, 0, Math.PI * 2); ctx.fill();
+
+  /* sphere */
+  const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.15, x, y, r);
+  g.addColorStop(0, '#ffffff');
+  g.addColorStop(0.75, '#e8f2ff');
+  g.addColorStop(1, '#9db4d8');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+
+  /* equator line that rotates with the spin — shows direction & rate */
+  const ang = ball.renderAngle;
+  const ca = Math.cos(ang), sa = Math.sin(ang);
+  const spinRate = Math.abs(ball.spin);
+
+  /* trailing dots show the direction & speed of rotation */
+  const trails = clamp(Math.round(spinRate / 10), 3, 9);
+  for (let i = 1; i <= trails; i++) {
+    const ta = ang - i * (0.18 + spinRate * 0.004);
+    const rr = r * 0.82;
+    ctx.fillStyle = 'rgba(110,240,255,' + (0.6 - i * 0.06).toFixed(2) + ')';
+    ctx.beginPath();
+    ctx.arc(x + Math.cos(ta) * rr, y + Math.sin(ta) * rr, r * 0.09, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  /* the rotating line (a diameter on the "visible" equator) */
+  ctx.strokeStyle = 'rgba(20,40,90,0.85)';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.moveTo(x - ca * r, y - sa * r);
+  ctx.lineTo(x + ca * r, y + sa * r);
+  ctx.stroke();
+
+  /* leading marker dot (the moving end of the equator) */
+  ctx.fillStyle = '#082033';
+  ctx.beginPath(); ctx.arc(x + ca * r * 0.82, y + sa * r * 0.82, r * 0.16, 0, Math.PI * 2); ctx.fill();
+
+  /* a static centre dot anchors the rotation */
+  ctx.fillStyle = 'rgba(20,40,90,0.5)';
+  ctx.beginPath(); ctx.arc(x, y, r * 0.06, 0, Math.PI * 2); ctx.fill();
+
+  ctx.restore();
+}
+
+function drawReadyOverlay() {
+  if (state !== STATE.READY) return;
+  const pulse = 0.6 + 0.4 * Math.sin(performance.now() / 300);
+  [1, 2].forEach(side => {
+    const cx = side === 1 ? W * 0.27 : W * 0.73;
+    const cy = H / 2;
+    if (players[side].ready) {
+      ctx.fillStyle = players[side].color;
+      ctx.font = '800 22px system-ui, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('READY', cx, cy);
+    } else {
+      ctx.globalAlpha = pulse;
+      ctx.fillStyle = players[side].color;
+      ctx.font = '700 18px system-ui, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('TAP TO READY', cx, cy);
       ctx.globalAlpha = 1;
     }
-    const grad = ctx.createRadialGradient(x-r*.35,y-r*.35,r*.2,x,y,r);
-    grad.addColorStop(0,"#ffffff"); grad.addColorStop(1,"#d8dee6");
-    ctx.fillStyle = grad;
-    ctx.beginPath(); ctx.arc(x,y,r,0,7); ctx.fill();
-    ctx.strokeStyle = "rgba(0,0,0,.35)"; ctx.lineWidth = 1.5; ctx.stroke();
-
-    // equator: an ellipse whose apparent tilt rotates with equatorAngle,
-    // giving a clear read of spin direction and speed.
-    ctx.save();
-    ctx.beginPath(); ctx.arc(x,y,r,0,7); ctx.clip();
-    ctx.strokeStyle = getCSS("--accent"); ctx.lineWidth = Math.max(2, r*0.16);
-    const phase = equatorAngle;
-    ctx.beginPath();
-    for (let i=0;i<=40;i++){
-      const th = i/40 * Math.PI*2;
-      // great circle on a sphere rotating about the screen-z-ish axis:
-      const ex = Math.cos(th)*r;
-      const ey = Math.sin(th)*r*Math.sin(phase);   // squashes & flips → rolling look
-      const rot = phase*0.0;                       // circle stays axis-aligned; motion comes from phase
-      const px = x + ex*Math.cos(rot) - ey*Math.sin(rot);
-      const py = y + ex*Math.sin(rot) + ey*Math.cos(rot);
-      i ? ctx.lineTo(px,py) : ctx.moveTo(px,py);
-    }
-    ctx.stroke();
-    ctx.restore();
-  }
-  flash = Math.max(0, flash - 0.06);
-}
-function getCSS(v){ return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
-
-/* ------------------------------------------------------------
-   SECTION 6 — UI & GAME FLOW (ready, pause, scoring, settings)
-   ------------------------------------------------------------ */
-let state = "ready";                 // ready | play | paused
-let scores = [0,0];
-let lastHitter = 0;
-let readyFlags = [false,false];
-let readyTimer = null;
-
-const $ = id => document.getElementById(id);
-const overlay = $("overlay"), ovTitle=$("ovTitle"), ovMsg=$("ovMsg");
-const rTag1 = $("ready1"), rTag2 = $("ready2");
-
-function nowS(){ return performance.now()/1000; }
-
-function readyTap(x){
-  const p = playerOfX(x);
-  if (readyFlags[p-1]) return;
-  readyFlags[p-1] = true;
-  (p===1?rTag1:rTag2).classList.add("ok");
-  (p===1?rTag1:rTag2).textContent = `P${p} ready ✓`;
-  if (readyFlags[0] && readyFlags[1]){        // both humans
-    clearTimeout(readyTimer);
-    startMatch(false);
-  } else {
-    // give the second player a moment; otherwise start vs AI
-    ovMsg.innerHTML = "Waiting 2s for the other player…<br>then the AI steps in.";
-    clearTimeout(readyTimer);
-    readyTimer = setTimeout(()=> startMatch(true), 2000);
-  }
-}
-function startMatch(vsAI){
-  singlePlayer = vsAI;
-  if (vsAI && readyFlags[1] && !readyFlags[0]){
-    // human took the right side → mirror: AI plays left. Simplify by
-    // swapping labels: AI logic is written for side 2, so flip readiness.
-    // (Human stays where they tapped; AI just controls the other half.)
-    aiSide = 1;
-  } else aiSide = 2;
-  state = "play";
-  overlay.classList.add("hidden");
-  rTag1.classList.add("hidden"); rTag2.classList.add("hidden");
-  spawnBall(Math.random()<0.5?1:-1);
-}
-let aiSide = 2;
-
-function score(player){
-  scores[player-1]++;
-  $("score"+player).textContent = scores[player-1];
-  flash = 1;
-  spawnBall(player === 1 ? 1 : -1);   // serve toward the scorer's opponent
-  strokes.length = 0;
-}
-
-function checkGoals(){
-  const gw = GOAL_W(), x = ball.position.x, r = ball.circleRadius;
-  if (x - r < gw)          score(2);        // crossed P1's back → P2 scores
-  else if (x + r > W - gw) score(1);        // crossed P2's back → P1 scores
-}
-
-/* pause / resume (engine timestep is simply not advanced) */
-function setPaused(p, fromCfg){
-  if (state === "ready") return;
-  state = p ? "paused" : "play";
-  $("pauseBtn").textContent = p ? "▶" : "⏸";
-  if (p && !fromCfg){
-    overlay.classList.remove("hidden");
-    ovTitle.textContent = "PAUSED"; ovMsg.textContent = "Tap ⏸ to resume";
-  } else overlay.classList.add("hidden");
-  lastFrame = performance.now();   // avoid a big dt on resume → no glitches
-}
-$("pauseBtn").addEventListener("click", ()=> setPaused(state!=="paused"));
-
-/* ---- settings popup ---- */
-const cfgPanel = $("cfgPanel"), cfgBody = $("cfgBody");
-function buildCfg(){
-  cfgBody.innerHTML = "";
-  for (const key in PARAMS){
-    const p = PARAMS[key];
-    const div = document.createElement("div"); div.className = "param";
-    div.innerHTML = `<label>${p.label}<output>${p.v}</output></label>
-      <input type="range" min="${p.min}" max="${p.max}" step="${p.step}" value="${p.v}">`;
-    const input = div.querySelector("input"), out = div.querySelector("output");
-    input.addEventListener("input", ()=>{
-      p.v = parseFloat(input.value); out.textContent = p.v;
-      if (key === "BALL_RADIUS" && ball){
-        const sc = p.v / ball.circleRadius;
-        Body.scale(ball, sc, sc); ball.circleRadius = p.v;
-      }
-      if (key === "RESTITUTION" && ball) ball.restitution = p.v;
-    });
-    cfgBody.appendChild(div);
-  }
-}
-$("cfgBtn").addEventListener("click", ()=>{
-  buildCfg();
-  cfgPanel.classList.remove("hidden");
-  if (state === "play") setPaused(true, true);
-});
-$("closeCfg").addEventListener("click", ()=>{
-  cfgPanel.classList.add("hidden");
-  if (state === "paused") setPaused(false);
-});
-
-/* ---- pong.env export / import ---- */
-$("dlEnv").addEventListener("click", ()=>{
-  let txt = "# Spin Pong parameters\n";
-  for (const k in PARAMS) txt += `${k}=${PARAMS[k].v}\n`;
-  const blob = new Blob([txt], {type:"text/plain"});
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob); a.download = "pong.env"; a.click();
-  URL.revokeObjectURL(a.href);
-});
-$("ulEnv").addEventListener("click", ()=> $("envFile").click());
-$("envFile").addEventListener("change", e=>{
-  const f = e.target.files[0]; if (!f) return;
-  f.text().then(txt=>{
-    txt.split(/\r?\n/).forEach(line=>{
-      const m = line.match(/^\s*([A-Z_]+)\s*=\s*(-?[\d.]+)/);
-      if (m && PARAMS[m[1]]){
-        const p = PARAMS[m[1]];
-        p.v = Math.max(p.min, Math.min(p.max, parseFloat(m[2])));
-      }
-    });
-    buildCfg();
-    if (ball){
-      ball.restitution = P("RESTITUTION");
-      const sc = P("BALL_RADIUS")/ball.circleRadius;
-      Body.scale(ball, sc, sc); ball.circleRadius = P("BALL_RADIUS");
-    }
   });
-  e.target.value = "";
-});
-
-/* ------------------------------------------------------------
-   SECTION 7 — INPUT WIRING (pointer + touch, iOS-safe)
-   ------------------------------------------------------------ */
-function canvasXY(e){
-  const r = canvas.getBoundingClientRect();
-  return {x: e.clientX - r.left, y: e.clientY - r.top};
+  ctx.fillStyle = 'rgba(255,255,255,0.75)';
+  ctx.font = '600 13px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('Each player taps their own side — one tap starts 1P vs CPU', W / 2, H / 2 + 40);
 }
-canvas.addEventListener("pointerdown", e=>{
-  e.preventDefault(); canvas.setPointerCapture(e.pointerId);
-  const {x,y} = canvasXY(e); pointerDown(x,y,e.pointerId);
-});
-canvas.addEventListener("pointermove", e=>{
-  e.preventDefault();
-  const {x,y} = canvasXY(e); pointerMove(x,y,e.pointerId);
-});
-["pointerup","pointercancel"].forEach(ev=>
-  canvas.addEventListener(ev, e=>{ e.preventDefault(); pointerUp(e.pointerId); }));
-// belt & braces against iOS gestures
-["touchstart","touchmove","touchend"].forEach(ev=>
-  canvas.addEventListener(ev, e=> e.preventDefault(), {passive:false}));
-document.addEventListener("gesturestart", e=> e.preventDefault());
-document.addEventListener("dblclick", e=> e.preventDefault());
 
-/* ------------------------------------------------------------
-   SECTION 8 — RESIZE & MAIN LOOP (fixed 60 Hz physics)
-   ------------------------------------------------------------ */
-function resize(){
-  DPR = Math.min(2, window.devicePixelRatio || 1);
-  W = window.innerWidth; H = window.innerHeight;
-  canvas.width = W*DPR; canvas.height = H*DPR;
-  canvas.style.width = W+"px"; canvas.style.height = H+"px";
-  ctx.setTransform(DPR,0,0,DPR,0,0);
-  buildWorld();
+function drawMessage() {
+  if (messageTimer > 0) {
+    const a = clamp(messageTimer, 0, 1);
+    ctx.globalAlpha = a;
+    ctx.fillStyle = messageTint;
+    ctx.font = '800 34px system-ui, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(message, W / 2, H / 2);
+    ctx.globalAlpha = 1;
+    if (state !== STATE.GOAL) messageTimer -= 16;
+  }
+  if (state === STATE.SERVE) {
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    ctx.font = '700 16px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Ready\u2026', W / 2, H / 2 - 60);
+  }
+  if (paused && state !== STATE.GOAL) {
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.font = '700 20px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('PAUSED', W / 2, H * 0.4);
+  }
 }
-window.addEventListener("resize", resize);
-window.addEventListener("orientationchange", ()=> setTimeout(resize, 250));
-resize();
 
-let lastFrame = performance.now();
-let acc = 0;
-const STEP = 1/60;
-
-function loop(t){
-  requestAnimationFrame(loop);
-  let dt = (t - lastFrame)/1000; lastFrame = t;
-  if (dt > 0.1) dt = 0.1;                          // tab-switch guard
-
-  if (state === "play"){
-    acc += dt;
-    while (acc >= STEP){                           // frozen while paused
-      applyBallForces(STEP);
-      Engine.update(engine, STEP*1000);
-      strokeCollisions();
-      aiUpdate(STEP);
-      checkGoals();
-      acc -= STEP;
-    }
-  }
-  // prune dead strokes
-  const life = P("STROKE_LIFE");
-  for (let i = strokes.length-1; i >= 0; i--){
-    if (strokes[i].done && nowS() - strokes[i].born > life) strokes.splice(i,1);
-  }
-  draw();
+function render() {
+  drawBackground();
+  drawGoalStrips();
+  drawMiddleLine();
+  drawHUD();
+  drawStrokes();
+  drawParticles();
+  if (state !== STATE.READY) drawBall();
+  drawReadyOverlay();
+  drawMessage();
 }
-requestAnimationFrame(loop);
 
-/* AI on side 1 (mirror) — small patch: if aiSide===1, mirror the
-   aiUpdate logic by temporarily flipping coordinates. Simple approach:
-   wrap aiUpdate. */
-const _aiUpdate = aiUpdate;
-aiUpdate = function(dt){
-  if (aiSide === 2){ _aiUpdate(dt); return; }
-  if (!singlePlayer || state !== "play") return;
-  aiCooldown -= dt;
-  const react = P("AI_REACTION");
-  aiTargetY += (ball.position.y - aiTargetY) * Math.min(1, dt * (2 + react*10));
-  const bx = ball.position.x, vx = ball.velocity.x*60;
-  if (bx < W/2 - 40 && vx < 50 && bx < W*0.38 && aiCooldown <= 0){
-    const y = aiTargetY + (Math.random()-0.5) * (1-react) * 160;
-    const x0 = Math.max(GOAL_W()+8, bx - 90);
-    const x1 = Math.min(W/2 - 10, bx + 110);
-    const t0 = nowS(), swing = 0.10, pts = [];
-    for (let i=0;i<=6;i++){
-      const q = i/6;
-      pts.push({x: x0 + (x1-x0)*q, y: y + (Math.random()-0.5)*4, t: t0 + swing*q});
-    }
-    strokes.push({pts, player:1, born:nowS(), done:true});
-    aiCooldown = 0.9 - react*0.65;
-  }
-};
+/* ============================================================
+   12. BOOT
+   ============================================================ */
+function boot() {
+  clampCfg();
+  resize();
+  createEngine();
+  buildSettingsUI();
+  startReadyPhase();
+  lastTime = performance.now();
+
+  const frame = (now) => {
+    let dt = Math.min(now - lastTime, 50);
+    lastTime = now;
+    if (!paused) step(dt);
+    render();
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+
+/* expose for debugging / env tools */
+window.SpinPong = { cfg, state: () => state, ball: () => ball, strokes: () => strokes, players: () => players, aiSide: () => aiSide, env: envText, loadEnv: t => applyCfg(parseEnv(t)), bounds: () => ({ minY: 0, maxY: H }), engine: () => engine };
+boot();
+})();
 </script>
 </body>
 </html>
